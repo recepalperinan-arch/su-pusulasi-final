@@ -1,0 +1,60 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import * as cheerio from 'cheerio';
+
+const EPİAŞ_URL = "https://seffaflik.epias.com.tr/transparency/barajlar/aktif-doluluk.xhtml";
+const TARGET_DAMS = ['ALMUS', 'KILIÇKAYA', 'HASAN UĞURLU', 'SUAT UĞURLU', 'ÇAMLIGÖZE'];
+
+// YEDEK VERİLER
+const YEDEK_VERI = [
+    { name: 'Almus Barajı', level: 23.4, capacity: '950 hm³' }, 
+    { name: 'Kılıçkaya Barajı', level: 64.5, capacity: '1400 hm³' },
+    { name: 'Hasan Uğurlu', level: 62.4, capacity: '1073 hm³' },
+    { name: 'Suat Uğurlu', level: 90.2, capacity: '182 hm³' },
+    { name: 'Çamlıgöze', level: 70.2, capacity: '50 hm³' }
+];
+
+export default async function (req: VercelRequest, res: VercelResponse) {
+    let scrapedData: any[] = [];
+    let isScraped = false;
+
+    try {
+        const response = await fetch(EPİAŞ_URL, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Compatible; VercelBot/1.0)' }
+        });
+        
+        const html = await response.text();
+        const $ = cheerio.load(html);
+        
+        $('tbody tr').each((i, el) => {
+            const tds = $(el).find('td');
+            if (tds.length < 5) return; 
+
+            const name = $(tds[0]).text().trim().toUpperCase();
+            // Tablodaki 5. sütun (index 4) doluluk oranıdır
+            const levelText = $(tds[4]).text().trim().replace(',', '.').replace('%', ''); 
+            const dolulukOrani = parseFloat(levelText);
+
+            if (TARGET_DAMS.includes(name) && !isNaN(dolulukOrani)) {
+                scrapedData.push({
+                    name: name,
+                    level: dolulukOrani,
+                    capacity: $(tds[2]).text().trim() || 'Bilinmiyor',
+                });
+            }
+        });
+
+        if (scrapedData.length > 0) isScraped = true;
+
+    } catch (error) {
+        console.error('Hata:', error);
+    }
+    
+    const finalData = isScraped ? scrapedData : YEDEK_VERI;
+
+    res.status(200).json({
+        success: isScraped,
+        source: isScraped ? 'EPIAS Canlı Veri' : 'Yedek Veri (Bağlantı Hatası)',
+        lastUpdate: new Date().toLocaleString('tr-TR'),
+        data: finalData
+    });
+}

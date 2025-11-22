@@ -1,0 +1,62 @@
+import React, { useState, useEffect } from 'react';
+
+interface DamData { name: string; level: number; capacity: string; }
+
+const DamsScreen: React.FC = () => {
+    const [loading, setLoading] = useState(true);
+    const [dams, setDams] = useState<DamData[]>([]);
+    const [lastUpdate, setLastUpdate] = useState('');
+    const [statusMsg, setStatusMsg] = useState('Veriler yükleniyor...');
+
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                // API'ye İstek At
+                const res = await fetch('/api/dams');
+                const json = await res.json();
+                
+                if (json.data) {
+                    setDams(json.data);
+                    setLastUpdate(json.lastUpdate);
+                    setStatusMsg(json.source);
+                }
+            } catch (e) {
+                console.error(e);
+                setStatusMsg('Hata: Veri çekilemedi.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchData();
+    }, []);
+
+    if (loading) return <div className="p-10 text-center text-primary">Yükleniyor...</div>;
+
+    return (
+        <div className="p-4 space-y-4 animate-fade-in-up">
+            <div className="bg-blue-50 p-4 rounded-xl border border-blue-200">
+                <div className="flex justify-between text-sm font-bold text-blue-800">
+                    <span>🌊 Yeşilırmak Havzası</span>
+                    <span>{lastUpdate}</span>
+                </div>
+                <p className="text-xs text-blue-600 mt-1">{statusMsg}</p>
+            </div>
+            
+            <div className="space-y-3">
+                {dams.map((d, i) => (
+                    <div key={i} className={`p-4 rounded-xl border ${d.level < 30 ? 'bg-red-50 border-red-200' : 'bg-white border-gray-100'}`}>
+                        <div className="flex justify-between items-center mb-2">
+                            <span className="font-bold text-gray-700 text-sm">{d.name}</span>
+                            <span className={`text-xs font-bold px-2 py-1 rounded ${d.level < 30 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>%{d.level}</span>
+                        </div>
+                        <div className="w-full bg-gray-200 rounded-full h-2">
+                            <div className={`h-2 rounded-full ${d.level < 30 ? 'bg-red-500' : 'bg-green-500'}`} style={{width: `${d.level}%`}}></div>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+export default DamsScreen;
